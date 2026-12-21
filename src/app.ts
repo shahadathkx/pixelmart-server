@@ -1,13 +1,17 @@
 import express from 'express';
 import { corsMiddleware } from './config/cors';
 import { getDb } from './config/database';
+import { errorHandler } from './middlewares/errorHandler';
+import { notFound } from './middlewares/notFound';
+import { ApiError } from './utils/ApiError';
+import { asyncHandler } from './utils/asyncHandler';
 
 const app = express();
 
 app.use(corsMiddleware);
 app.use(express.json());
 
-app.get('/api/health', async (_req, res) => {
+app.get('/api/health', asyncHandler(async (_req, res) => {
   try {
     const db = await getDb();
     await db.command({ ping: 1 });
@@ -18,12 +22,11 @@ app.get('/api/health', async (_req, res) => {
     });
   } catch (error) {
     console.error('Database health check failed', error);
-    res.status(503).json({
-      success: false,
-      message: 'Database connectivity check failed',
-      code: 'DATABASE_UNAVAILABLE'
-    });
+    throw new ApiError(503, 'Database connectivity check failed', 'DATABASE_UNAVAILABLE');
   }
-});
+}));
+
+app.use(notFound);
+app.use(errorHandler);
 
 export default app;
