@@ -11,12 +11,14 @@ import productsRouter from './modules/products/routes';
 import sellerApplicationsRouter from './modules/sellerApplications/routes';
 import sellerRouter from './modules/seller/routes';
 import { createShoppingListRouter } from './modules/shoppingLists/routes';
+import webhookRouter from './modules/webhooks/routes';
 import { ApiError } from './utils/ApiError';
 import { asyncHandler } from './utils/asyncHandler';
 
 const app = express();
 
 app.use(corsMiddleware);
+app.use('/api/webhooks', webhookRouter);
 app.use(express.json());
 app.use('/api/admin', adminRouter);
 app.use('/api/categories', categoriesRouter);
