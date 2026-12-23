@@ -6,7 +6,6 @@ const optionalNonEmptyString = z.preprocess(
   emptyToUndefined,
   z.string().min(1).optional()
 );
-const optionalUrl = z.preprocess(emptyToUndefined, z.string().url().optional());
 const optionalCommissionRate = z.preprocess(
   emptyToUndefined,
   z.coerce.number().min(0).max(1).optional()

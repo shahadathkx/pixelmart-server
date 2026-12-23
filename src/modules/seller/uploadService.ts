@@ -27,7 +27,17 @@ export async function createSellerUploadUrl(
   if (bucket.public) {
     throw new ApiError(500, 'Seller uploads require a private storage bucket', 'STORAGE_BUCKET_NOT_PRIVATE');
   }
-  if (bucket.file_size_limit && input.fileSize > bucket.file_size_limit) {
+  if (
+    typeof bucket.file_size_limit !== 'number' ||
+    bucket.file_size_limit > MAX_UPLOAD_SIZE_BYTES
+  ) {
+    throw new ApiError(
+      503,
+      'Supabase bucket must enforce a maximum file size of 10 MB',
+      'STORAGE_BUCKET_LIMIT_REQUIRED'
+    );
+  }
+  if (input.fileSize > bucket.file_size_limit) {
     throw new ApiError(413, 'File exceeds the Supabase bucket upload limit', 'FILE_TOO_LARGE');
   }
 

@@ -23,8 +23,9 @@ export const ALLOWED_UPLOAD_EXTENSIONS = [
 const allowedExtensions = new Set<string>(ALLOWED_UPLOAD_EXTENSIONS);
 
 export function getAllowedExtension(fileName: string): string {
-  const extension = fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase();
-  if (!allowedExtensions.has(extension)) {
+  const dot = fileName.lastIndexOf('.');
+  const extension = dot > 0 ? fileName.slice(dot + 1).toLowerCase() : '';
+  if (!extension || !allowedExtensions.has(extension)) {
     throw new ApiError(400, 'File extension is not allowed', 'FILE_TYPE_NOT_ALLOWED');
   }
   return extension;
