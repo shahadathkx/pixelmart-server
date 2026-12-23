@@ -1,6 +1,7 @@
 import express from 'express';
 import { corsMiddleware } from './config/cors';
 import { getDb } from './config/database';
+import buyerRouter from './modules/buyer/routes';
 import checkoutRouter from './modules/checkout/routes';
 import downloadsRouter from './modules/downloads/routes';
 import { errorHandler } from './middlewares/errorHandler';
@@ -22,6 +23,7 @@ app.use(corsMiddleware);
 app.use('/api/webhooks', webhookRouter);
 app.use(express.json());
 app.use('/api/admin', adminRouter);
+app.use('/api/buyer', buyerRouter);
 app.use('/api/categories', categoriesRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/seller-applications', sellerApplicationsRouter);
