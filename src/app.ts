@@ -3,6 +3,7 @@ import { corsMiddleware } from './config/cors';
 import { getDb } from './config/database';
 import { errorHandler } from './middlewares/errorHandler';
 import { notFound } from './middlewares/notFound';
+import adminRouter from './modules/admin/routes';
 import categoriesRouter from './modules/categories/routes';
 import meRouter from './modules/me/routes';
 import productsRouter from './modules/products/routes';
@@ -15,6 +16,7 @@ const app = express();
 
 app.use(corsMiddleware);
 app.use(express.json());
+app.use('/api/admin', adminRouter);
 app.use('/api/categories', categoriesRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/seller-applications', sellerApplicationsRouter);
