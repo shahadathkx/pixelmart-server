@@ -1,6 +1,7 @@
 import express from 'express';
 import { corsMiddleware } from './config/cors';
 import { getDb } from './config/database';
+import checkoutRouter from './modules/checkout/routes';
 import { errorHandler } from './middlewares/errorHandler';
 import { notFound } from './middlewares/notFound';
 import adminRouter from './modules/admin/routes';
@@ -24,6 +25,7 @@ app.use('/api/seller-applications', sellerApplicationsRouter);
 app.use('/api/seller', sellerRouter);
 app.use('/api/cart', createShoppingListRouter('cart'));
 app.use('/api/wishlist', createShoppingListRouter('wishlist'));
+app.use('/api/checkout', checkoutRouter);
 app.use('/api/me', meRouter);
 
 app.get('/api/health', asyncHandler(async (_req, res) => {
