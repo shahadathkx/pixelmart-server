@@ -3,6 +3,7 @@ import { getDb } from '../../config/database';
 import { ApiError } from '../../utils/ApiError';
 import { mongoIdFilter } from '../../utils/mongoIdFilter';
 import { createPagination, type Pagination } from '../../utils/pagination';
+import { stripFileKeys } from '../../utils/stripFileKeys';
 import {
   buildProductQuery,
   buildProductSort,
@@ -40,26 +41,6 @@ const sellerLookupStage: Document = {
     as: 'sellerInfo'
   }
 };
-
-function stripFileKeys(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(stripFileKeys);
-  }
-  if (value === null || typeof value !== 'object') {
-    return value;
-  }
-
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== Object.prototype && prototype !== null) {
-    return value;
-  }
-
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => key !== 'fileKey')
-      .map(([key, child]) => [key, stripFileKeys(child)])
-  );
-}
 
 function toPublicProduct(document: Document, includeSeller = false): unknown {
   const { sellerInfo, ratingStats, ...product } = document;

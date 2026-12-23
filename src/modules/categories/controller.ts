@@ -3,6 +3,9 @@ import { ApiError } from '../../utils/ApiError';
 import { asyncHandler } from '../../utils/asyncHandler';
 import {
   createCategory,
+  deleteCategory,
+  getCategory,
+  listAllCategories,
   listActiveCategories,
   toggleCategory,
   updateCategory
@@ -28,6 +31,25 @@ export const getCategories: RequestHandler = asyncHandler(async (req, res) => {
 
   const data = await listActiveCategories(parsed.data.page, parsed.data.limit);
   res.json({ success: true, data, message: 'Categories retrieved' });
+});
+
+export const getAdminCategories: RequestHandler = asyncHandler(async (req, res) => {
+  const parsed = categoryListQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    throw new ApiError(400, 'Invalid category query', 'VALIDATION_ERROR');
+  }
+
+  const data = await listAllCategories(parsed.data.page, parsed.data.limit);
+  res.json({ success: true, data, message: 'Categories retrieved' });
+});
+
+export const getAdminCategoryById: RequestHandler = asyncHandler(async (req, res) => {
+  const category = await getCategory(getCategoryId(req.params.id));
+  if (!category) {
+    throw new ApiError(404, 'Category not found', 'CATEGORY_NOT_FOUND');
+  }
+
+  res.json({ success: true, data: category, message: 'Category retrieved' });
 });
 
 export const postCategory: RequestHandler = asyncHandler(async (req, res) => {
@@ -61,4 +83,17 @@ export const patchCategoryToggle: RequestHandler = asyncHandler(async (req, res)
   }
 
   res.json({ success: true, data: category, message: 'Category status updated' });
+});
+
+export const deleteAdminCategory: RequestHandler = asyncHandler(async (req, res) => {
+  const deleted = await deleteCategory(getCategoryId(req.params.id));
+  if (!deleted) {
+    throw new ApiError(404, 'Category not found', 'CATEGORY_NOT_FOUND');
+  }
+
+  res.json({
+    success: true,
+    data: { id: req.params.id, deleted: true },
+    message: 'Category deleted'
+  });
 });

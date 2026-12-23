@@ -72,6 +72,71 @@ export async function listActiveCategories(
   };
 }
 
+export async function listAllCategories(
+  page: number,
+  limit: number
+): Promise<{ items: Category[]; pagination: Pagination }> {
+  const db = await getDb();
+  const [result] = await db.collection('categories').aggregate([
+    {
+      $facet: {
+        items: [
+          { $sort: { name: 1, _id: 1 } },
+          { $skip: (page - 1) * limit },
+          { $limit: limit },
+          {
+            $project: {
+              name: 1,
+              slug: 1,
+              description: 1,
+              image: 1,
+              isActive: 1,
+              createdAt: 1,
+              updatedAt: 1
+            }
+          }
+        ],
+        total: [{ $count: 'value' }]
+      }
+    }
+  ]).toArray();
+  const total = result?.total[0]?.value ?? 0;
+
+  return {
+    items: (result?.items ?? []).map(serializeCategory),
+    pagination: createPagination(total, page, limit)
+  };
+}
+
+export async function getCategory(id: string): Promise<Category | null> {
+  const category = await (await getDb())
+    .collection('categories')
+    .findOne(mongoIdFilter('_id', id));
+  return category ? serializeCategory(category) : null;
+}
+
+export async function deleteCategory(id: string): Promise<boolean> {
+  const db = await getDb();
+  const categories = db.collection('categories');
+  const category = await categories.findOne(mongoIdFilter('_id', id));
+  if (!category) {
+    return false;
+  }
+
+  const product = await db.collection('products').findOne({
+    $or: [
+      mongoIdFilter('category', id),
+      { category: category.slug }
+    ]
+  });
+  if (product) {
+    throw new ApiError(409, 'Category is still used by products', 'CATEGORY_IN_USE');
+  }
+
+  const result = await categories.deleteOne({ _id: category._id });
+  return result.deletedCount === 1;
+}
+
 export async function createCategory(input: CreateCategory): Promise<Category> {
   const db = await getDb();
   const categories = db.collection('categories');
