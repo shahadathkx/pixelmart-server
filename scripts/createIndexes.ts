@@ -44,6 +44,10 @@ async function createIndexes(): Promise<void> {
       { expiresAt: 1 },
       { expireAfterSeconds: 0, name: 'aiRateLimits_expiration' }
     );
+    await db.collection('apiRateLimits').createIndex(
+      { expiresAt: 1 },
+      { expireAfterSeconds: 0, name: 'apiRateLimits_expiration' }
+    );
 
     console.info('MongoDB indexes created successfully');
   } finally {

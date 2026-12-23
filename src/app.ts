@@ -1,11 +1,14 @@
 import express from 'express';
+import helmet from 'helmet';
 import { corsMiddleware } from './config/cors';
 import { getDb } from './config/database';
 import buyerRouter from './modules/buyer/routes';
 import checkoutRouter from './modules/checkout/routes';
 import downloadsRouter from './modules/downloads/routes';
 import { errorHandler } from './middlewares/errorHandler';
+import { apiRateLimit } from './middlewares/apiRateLimit';
 import { notFound } from './middlewares/notFound';
+import { requestLogger } from './middlewares/requestLogger';
 import aiRouter from './modules/ai/routes';
 import adminRouter from './modules/admin/routes';
 import categoriesRouter from './modules/categories/routes';
@@ -23,8 +26,11 @@ import { asyncHandler } from './utils/asyncHandler';
 const app = express();
 
 app.set('trust proxy', 1);
+app.use(helmet());
 app.use(corsMiddleware);
+app.use(requestLogger);
 app.use('/api/webhooks', webhookRouter);
+app.use('/api', apiRateLimit);
 app.use(express.json());
 app.use('/api/ai', aiRouter);
 app.use('/api/admin', adminRouter);

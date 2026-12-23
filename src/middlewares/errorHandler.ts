@@ -16,7 +16,36 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
     return;
   }
 
-  console.error(error);
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    error.type === 'entity.parse.failed'
+  ) {
+    res.status(400).json({
+      success: false,
+      message: 'Request body contains invalid JSON',
+      code: 'INVALID_JSON'
+    });
+    return;
+  }
+
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'type' in error &&
+    error.type === 'entity.too.large'
+  ) {
+    res.status(413).json({
+      success: false,
+      message: 'Request body is too large',
+      code: 'PAYLOAD_TOO_LARGE'
+    });
+    return;
+  }
+
+  const name = error instanceof Error ? error.name : 'UnknownError';
+  console.error('Unhandled API request error', name);
   res.status(500).json({
     success: false,
     message: 'Internal server error',
