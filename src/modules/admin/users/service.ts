@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { Document } from 'mongodb';
-import { getDb } from '../../../config/database';
+import { getDb, getMongoClient } from '../../../config/database';
+import { env } from '../../../config/env';
 import { ApiError } from '../../../utils/ApiError';
 import { mongoIdFilter } from '../../../utils/mongoIdFilter';
 import { createPagination, type Pagination } from '../../../utils/pagination';
@@ -32,6 +33,11 @@ export interface AdminUser {
   phone?: string | null;
   bio?: string | null;
   sellerProfile?: { storeName: string; description: string };
+}
+
+interface AdminMutationLock extends Document {
+  _id: string;
+  version?: number;
 }
 
 function serializeUser(document: Document): AdminUser {
@@ -111,26 +117,69 @@ export async function updateUserRole(
   id: string,
   input: UpdateUserRole
 ): Promise<AdminUser | null> {
-  const users = (await getDb()).collection('user');
-  const result = await users.updateOne(mongoIdFilter('_id', id), {
-    $set: { role: input.role, updatedAt: new Date() }
-  });
-  if (result.matchedCount === 0) {
-    return null;
-  }
-  return getUser(id);
+  return updateAdministrativeUser(id, { role: input.role });
 }
 
 export async function setUserStatus(
   id: string,
   status: 'active' | 'blocked'
 ): Promise<AdminUser | null> {
-  const users = (await getDb()).collection('user');
-  const result = await users.updateOne(mongoIdFilter('_id', id), {
-    $set: { status, updatedAt: new Date() }
-  });
-  if (result.matchedCount === 0) {
-    return null;
+  return updateAdministrativeUser(id, { status });
+}
+
+async function updateAdministrativeUser(
+  id: string,
+  changes: { role?: AdminUser['role']; status?: 'active' | 'blocked' }
+): Promise<AdminUser | null> {
+  const client = await getMongoClient();
+  const db = client.db(env.DB_NAME);
+  const session = client.startSession();
+  const filter = mongoIdFilter('_id', id);
+  let updatedUser: Document | null = null;
+
+  try {
+    await session.withTransaction(async () => {
+      await db.collection<AdminMutationLock>('adminMutationLocks').updateOne(
+        { _id: 'active-admin-count' },
+        { $inc: { version: 1 } },
+        { upsert: true, session }
+      );
+
+      const users = db.collection('user');
+      const current = await users.findOne(filter, { session });
+      if (!current) {
+        return;
+      }
+
+      const activeAdmin = current.role === 'admin' && current.status !== 'blocked';
+      const removesActiveAdmin = activeAdmin && (
+        (changes.role !== undefined && changes.role !== 'admin') ||
+        changes.status === 'blocked'
+      );
+      if (removesActiveAdmin) {
+        const activeAdminCount = await users.countDocuments(
+          { role: 'admin', status: { $ne: 'blocked' } },
+          { session }
+        );
+        if (activeAdminCount <= 1) {
+          throw new ApiError(
+            409,
+            'The last active admin cannot be blocked or demoted',
+            'LAST_ACTIVE_ADMIN'
+          );
+        }
+      }
+
+      await users.updateOne(
+        filter,
+        { $set: { ...changes, updatedAt: new Date() } },
+        { session }
+      );
+      updatedUser = await users.findOne(filter, { session });
+    });
+  } finally {
+    await session.endSession();
   }
-  return getUser(id);
+
+  return updatedUser ? serializeUser(updatedUser) : null;
 }

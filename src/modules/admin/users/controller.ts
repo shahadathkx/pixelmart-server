@@ -11,6 +11,10 @@ function getUserId(id: string | string[]): string {
   return id;
 }
 
+function canonicalUserId(id: string): string {
+  return /^[\da-f]{24}$/i.test(id) ? id.toLowerCase() : id;
+}
+
 export const getUsers: RequestHandler = asyncHandler(async (req, res) => {
   const parsed = listUsersQuerySchema.safeParse(req.query);
   if (!parsed.success) {
@@ -46,7 +50,7 @@ export const patchUserRole: RequestHandler = asyncHandler(async (req, res) => {
 
 export const patchBlockUser: RequestHandler = asyncHandler(async (req, res) => {
   const id = getUserId(req.params.id);
-  if (req.user?.id === id) {
+  if (req.user && canonicalUserId(req.user.id) === canonicalUserId(id)) {
     throw new ApiError(403, 'You cannot block your own account', 'CANNOT_BLOCK_SELF');
   }
 
