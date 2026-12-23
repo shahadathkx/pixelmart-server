@@ -7,6 +7,7 @@ import categoriesRouter from './modules/categories/routes';
 import meRouter from './modules/me/routes';
 import productsRouter from './modules/products/routes';
 import sellerApplicationsRouter from './modules/sellerApplications/routes';
+import sellerRouter from './modules/seller/routes';
 import { ApiError } from './utils/ApiError';
 import { asyncHandler } from './utils/asyncHandler';
 
@@ -17,6 +18,7 @@ app.use(express.json());
 app.use('/api/categories', categoriesRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/seller-applications', sellerApplicationsRouter);
+app.use('/api/seller', sellerRouter);
 app.use('/api/me', meRouter);
 
 app.get('/api/health', asyncHandler(async (_req, res) => {

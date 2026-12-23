@@ -24,9 +24,9 @@ const envSchema = z.object({
   AUTH_ISSUER: z.string().min(1),
   STRIPE_SECRET_KEY: optionalNonEmptyString,
   STRIPE_WEBHOOK_SECRET: optionalNonEmptyString,
-  SUPABASE_URL: optionalUrl,
-  SUPABASE_SERVICE_KEY: optionalNonEmptyString,
-  SUPABASE_BUCKET: optionalNonEmptyString,
+  SUPABASE_URL: z.string().url(),
+  SUPABASE_SERVICE_KEY: z.string().min(1),
+  SUPABASE_BUCKET: z.string().min(1),
   GEMINI_API_KEY: optionalNonEmptyString,
   COMMISSION_RATE: optionalCommissionRate
 });
