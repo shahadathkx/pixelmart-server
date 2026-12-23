@@ -70,6 +70,31 @@ async function requirePaidPurchase(buyerId: string, productId: string): Promise<
   }
 }
 
+export async function recalculateProductRating(productId: string): Promise<void> {
+  const db = await getDb();
+  const [rating] = await db.collection('reviews').aggregate<{
+    avgRating: number;
+    reviewCount: number;
+  }>([
+    { $match: { productId, status: { $ne: 'removed' } } },
+    {
+      $group: {
+        _id: null,
+        avgRating: { $avg: '$rating' },
+        reviewCount: { $sum: 1 }
+      }
+    }
+  ]).toArray();
+
+  await db.collection('products').updateOne(mongoIdFilter('_id', productId), {
+    $set: {
+      avgRating: rating ? Math.round(rating.avgRating * 100) / 100 : 0,
+      reviewCount: rating?.reviewCount ?? 0,
+      updatedAt: new Date()
+    }
+  });
+}
+
 export async function createReview(
   buyerId: string,
   input: CreateReview
@@ -113,6 +138,7 @@ export async function createReview(
   if (!created) {
     throw new ApiError(500, 'Created review could not be loaded', 'REVIEW_CREATE_FAILED');
   }
+  await recalculateProductRating(productId);
   const names = await reviewerNames([buyerId]);
   return serializeReview(created, names.get(buyerId) ?? null);
 }
@@ -139,16 +165,25 @@ export async function updateReview(
   if (!updated) {
     return null;
   }
+  await recalculateProductRating(String(updated.productId));
   const names = await reviewerNames([buyerId]);
   return serializeReview(updated, names.get(buyerId) ?? null);
 }
 
 export async function deleteReview(reviewId: string, buyerId: string): Promise<boolean> {
-  const result = await (await getDb()).collection('reviews').deleteOne({
-    ...mongoIdFilter('_id', reviewId),
-    buyerId
-  });
-  return result.deletedCount === 1;
+  const reviews = (await getDb()).collection('reviews');
+  const filter = { ...mongoIdFilter('_id', reviewId), buyerId };
+  const review = await reviews.findOne(filter, { projection: { productId: 1 } });
+  if (!review) {
+    return false;
+  }
+  const result = await reviews.deleteOne(filter);
+  if (result.deletedCount === 0) {
+    return false;
+  }
+
+  await recalculateProductRating(String(review.productId));
+  return true;
 }
 
 export async function listProductReviews(

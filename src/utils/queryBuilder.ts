@@ -63,6 +63,7 @@ export function buildProductQuery(
         from: 'reviews',
         let: { productId: '$_id' },
         pipeline: [
+          { $match: { status: { $ne: 'removed' } } },
           {
             $match: {
               $expr: {
@@ -70,7 +71,13 @@ export function buildProductQuery(
               }
             }
           },
-          { $group: { _id: null, avgRating: { $avg: '$rating' } } }
+          {
+            $group: {
+              _id: null,
+              avgRating: { $avg: '$rating' },
+              reviewCount: { $sum: 1 }
+            }
+          }
         ],
         as: 'ratingStats'
       }
@@ -79,6 +86,9 @@ export function buildProductQuery(
       $addFields: {
         avgRating: {
           $ifNull: [{ $arrayElemAt: ['$ratingStats.avgRating', 0] }, 0]
+        },
+        reviewCount: {
+          $ifNull: [{ $arrayElemAt: ['$ratingStats.reviewCount', 0] }, 0]
         }
       }
     }
