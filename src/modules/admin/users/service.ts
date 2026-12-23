@@ -120,3 +120,17 @@ export async function updateUserRole(
   }
   return getUser(id);
 }
+
+export async function setUserStatus(
+  id: string,
+  status: 'active' | 'blocked'
+): Promise<AdminUser | null> {
+  const users = (await getDb()).collection('user');
+  const result = await users.updateOne(mongoIdFilter('_id', id), {
+    $set: { status, updatedAt: new Date() }
+  });
+  if (result.matchedCount === 0) {
+    return null;
+  }
+  return getUser(id);
+}
