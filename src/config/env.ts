@@ -1,7 +1,16 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
-const optionalNonEmptyString = z.string().min(1).optional();
+const emptyToUndefined = (value: unknown) => (value === '' ? undefined : value);
+const optionalNonEmptyString = z.preprocess(
+  emptyToUndefined,
+  z.string().min(1).optional()
+);
+const optionalUrl = z.preprocess(emptyToUndefined, z.string().url().optional());
+const optionalCommissionRate = z.preprocess(
+  emptyToUndefined,
+  z.coerce.number().min(0).max(1).optional()
+);
 
 const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
@@ -11,15 +20,15 @@ const envSchema = z.object({
     .string()
     .url()
     .refine((value) => !value.endsWith('/'), 'CLIENT_URL must not end with a slash'),
-  AUTH_JWKS_URL: z.string().url().optional(),
+  AUTH_JWKS_URL: optionalUrl,
   AUTH_ISSUER: optionalNonEmptyString,
   STRIPE_SECRET_KEY: optionalNonEmptyString,
   STRIPE_WEBHOOK_SECRET: optionalNonEmptyString,
-  SUPABASE_URL: z.string().url().optional(),
+  SUPABASE_URL: optionalUrl,
   SUPABASE_SERVICE_KEY: optionalNonEmptyString,
   SUPABASE_BUCKET: optionalNonEmptyString,
   GEMINI_API_KEY: optionalNonEmptyString,
-  COMMISSION_RATE: z.coerce.number().min(0).max(1).optional()
+  COMMISSION_RATE: optionalCommissionRate
 });
 
 export const env = envSchema.parse(process.env);
