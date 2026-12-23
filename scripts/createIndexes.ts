@@ -32,6 +32,14 @@ async function createIndexes(): Promise<void> {
       { unique: true }
     );
     await db.collection('sellerApplications').createIndex({ userId: 1, status: 1 });
+    await db.collection('sellerApplications').createIndex(
+      { userId: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { status: 'pending' },
+        name: 'sellerApplications_one_open_per_user'
+      }
+    );
 
     console.info('MongoDB indexes created successfully');
   } finally {
