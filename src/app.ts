@@ -6,6 +6,7 @@ import checkoutRouter from './modules/checkout/routes';
 import downloadsRouter from './modules/downloads/routes';
 import { errorHandler } from './middlewares/errorHandler';
 import { notFound } from './middlewares/notFound';
+import aiRouter from './modules/ai/routes';
 import adminRouter from './modules/admin/routes';
 import categoriesRouter from './modules/categories/routes';
 import meRouter from './modules/me/routes';
@@ -21,9 +22,11 @@ import { asyncHandler } from './utils/asyncHandler';
 
 const app = express();
 
+app.set('trust proxy', 1);
 app.use(corsMiddleware);
 app.use('/api/webhooks', webhookRouter);
 app.use(express.json());
+app.use('/api/ai', aiRouter);
 app.use('/api/admin', adminRouter);
 app.use('/api/buyer', buyerRouter);
 app.use('/api/categories', categoriesRouter);
