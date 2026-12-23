@@ -25,6 +25,28 @@ Run authentication before role or ownership guards. Denied role and ownership
 checks return `403 FORBIDDEN`; unapproved sellers return
 `403 SELLER_NOT_APPROVED`.
 
+## Route access
+
+- Public catalog routes include active categories, approved product listings
+  and details, approved-product reviews, latest reviews, featured sellers, and
+  public seller profiles. Public product serializers omit private `fileKey`
+  values.
+- Cart, wishlist, checkout, payment verification, downloads, review writes,
+  buyer order history, and buyer stats require `verifyToken`. Shopping and
+  purchase endpoints use the authenticated user ID; clients cannot choose the
+  buyer ID used for ownership checks.
+- Seller products, reviews, stats, sales, and earnings require `verifyToken`
+  followed by `verifySeller`. Seller queries are scoped to the authenticated
+  seller or to their product IDs.
+- Admin routes require `verifyToken` followed by `verifyAdmin`.
+- `/api/webhooks/stripe` is not a bearer-token route. It validates Stripe's
+  signature over the unmodified raw request body.
+- `/api/ai/recommend` is public and rate-limited. It only returns currently
+  approved candidate products after validating the AI-selected IDs.
+
+Blocked database users are rejected by `verifyToken` before protected
+controller logic runs.
+
 ## Current-user endpoints
 
 Both endpoints require a valid bearer token:
