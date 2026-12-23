@@ -3,6 +3,7 @@ import { corsMiddleware } from './config/cors';
 import { getDb } from './config/database';
 import { errorHandler } from './middlewares/errorHandler';
 import { notFound } from './middlewares/notFound';
+import categoriesRouter from './modules/categories/routes';
 import meRouter from './modules/me/routes';
 import { ApiError } from './utils/ApiError';
 import { asyncHandler } from './utils/asyncHandler';
@@ -11,6 +12,7 @@ const app = express();
 
 app.use(corsMiddleware);
 app.use(express.json());
+app.use('/api/categories', categoriesRouter);
 app.use('/api/me', meRouter);
 
 app.get('/api/health', asyncHandler(async (_req, res) => {
