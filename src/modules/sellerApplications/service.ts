@@ -1,9 +1,14 @@
 import { MongoServerError, type Document } from 'mongodb';
-import { getDb } from '../../config/database';
+import { getDb, getMongoClient } from '../../config/database';
+import { env } from '../../config/env';
 import { ApiError } from '../../utils/ApiError';
 import { createPagination, type Pagination } from '../../utils/pagination';
 import { mongoIdFilter } from '../../utils/mongoIdFilter';
-import type { ApplicationListQuery, CreateApplication } from './validation';
+import type {
+  ApplicationListQuery,
+  CreateApplication,
+  RejectApplication
+} from './validation';
 
 export interface SellerApplication {
   id: string;
@@ -94,4 +99,93 @@ export async function listApplications(
     items: documents.map(serializeApplication),
     pagination: createPagination(total, query.page, query.limit)
   };
+}
+
+export async function approveApplication(id: string): Promise<SellerApplication> {
+  const client = await getMongoClient();
+  const db = client.db(env.DB_NAME);
+  const session = client.startSession();
+  let approvedApplication: Document | null = null;
+
+  try {
+    await session.withTransaction(async () => {
+      const applications = db.collection('sellerApplications');
+      const application = await applications.findOne(mongoIdFilter('_id', id), { session });
+      if (!application) {
+        throw new ApiError(404, 'Seller application not found', 'APPLICATION_NOT_FOUND');
+      }
+      if (application.status !== 'pending') {
+        throw new ApiError(409, 'Seller application is no longer pending', 'APPLICATION_NOT_PENDING');
+      }
+
+      const userUpdate = await db.collection('user').updateOne(
+        mongoIdFilter('_id', String(application.userId)),
+        {
+          $set: {
+            role: 'seller',
+            sellerProfile: {
+              storeName: application.storeName,
+              description: application.description
+            }
+          }
+        },
+        { session }
+      );
+      if (userUpdate.matchedCount === 0) {
+        throw new ApiError(404, 'Applicant user not found', 'USER_NOT_FOUND');
+      }
+
+      const now = new Date();
+      const update = await applications.updateOne(
+        { ...mongoIdFilter('_id', id), status: 'pending' },
+        { $set: { status: 'approved', reviewedAt: now, updatedAt: now, note: null } },
+        { session }
+      );
+      if (update.matchedCount === 0) {
+        throw new ApiError(409, 'Seller application is no longer pending', 'APPLICATION_NOT_PENDING');
+      }
+
+      approvedApplication = await applications.findOne(mongoIdFilter('_id', id), { session });
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  if (!approvedApplication) {
+    throw new ApiError(500, 'Approved application could not be loaded', 'APPLICATION_APPROVE_FAILED');
+  }
+  return serializeApplication(approvedApplication);
+}
+
+export async function rejectApplication(
+  id: string,
+  input: RejectApplication
+): Promise<SellerApplication> {
+  const db = await getDb();
+  const applications = db.collection('sellerApplications');
+  const now = new Date();
+  const update = await applications.updateOne(
+    { ...mongoIdFilter('_id', id), status: 'pending' },
+    {
+      $set: {
+        status: 'rejected',
+        note: input.note ?? null,
+        reviewedAt: now,
+        updatedAt: now
+      }
+    }
+  );
+  if (update.matchedCount === 0) {
+    const application = await applications.findOne(mongoIdFilter('_id', id));
+    if (!application) {
+      throw new ApiError(404, 'Seller application not found', 'APPLICATION_NOT_FOUND');
+    }
+    throw new ApiError(409, 'Seller application is no longer pending', 'APPLICATION_NOT_PENDING');
+  }
+
+  const rejectedApplication = await applications.findOne(mongoIdFilter('_id', id));
+  if (!rejectedApplication) {
+    throw new ApiError(500, 'Rejected application could not be loaded', 'APPLICATION_REJECT_FAILED');
+  }
+  return serializeApplication(rejectedApplication);
 }
