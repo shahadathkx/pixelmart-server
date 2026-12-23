@@ -1,6 +1,7 @@
 import type { Document } from 'mongodb';
 import { getDb } from '../../config/database';
 import { ApiError } from '../../utils/ApiError';
+import { mongoIdFilter } from '../../utils/mongoIdFilter';
 import { createPagination, type Pagination } from '../../utils/pagination';
 import {
   buildProductQuery,
@@ -13,6 +14,32 @@ interface ProductFacet {
   items: Document[];
   total: Array<{ value: number }>;
 }
+
+const sellerLookupStage: Document = {
+  $lookup: {
+    from: 'user',
+    let: { sellerId: '$sellerId' },
+    pipeline: [
+      {
+        $match: {
+          $expr: {
+            $or: [
+              {
+                $eq: [
+                  { $toString: '$_id' },
+                  { $toString: '$$sellerId' }
+                ]
+              },
+              { $eq: ['$id', { $toString: '$$sellerId' }] }
+            ]
+          }
+        }
+      },
+      { $project: { name: 1, image: 1, bio: 1 } }
+    ],
+    as: 'sellerInfo'
+  }
+};
 
 function stripFileKeys(value: unknown): unknown {
   if (Array.isArray(value)) {
@@ -34,14 +61,27 @@ function stripFileKeys(value: unknown): unknown {
   );
 }
 
-function toPublicProduct(document: Document): unknown {
+function toPublicProduct(document: Document, includeSeller = false): unknown {
   const { sellerInfo, ratingStats, ...product } = document;
   const seller = Array.isArray(sellerInfo) ? sellerInfo[0] : undefined;
 
   return stripFileKeys({
     ...product,
+    id: String(document._id),
     sellerName: seller?.name ?? null,
-    avgRating: document.avgRating ?? 0
+    avgRating: document.avgRating ?? 0,
+    ...(includeSeller
+      ? {
+          seller: seller
+            ? {
+                id: String(seller._id),
+                name: seller.name ?? null,
+                image: seller.image ?? null,
+                bio: seller.bio ?? null
+              }
+            : null
+        }
+      : {})
   });
 }
 
@@ -70,31 +110,7 @@ export async function listProducts(query: ProductListQuery): Promise<{
           { $sort: buildProductSort(query.sort) },
           { $skip: (query.page - 1) * query.limit },
           { $limit: query.limit },
-          {
-            $lookup: {
-              from: 'user',
-              let: { sellerId: '$sellerId' },
-              pipeline: [
-                {
-                  $match: {
-                    $expr: {
-                      $or: [
-                        {
-                          $eq: [
-                            { $toString: '$_id' },
-                            { $toString: '$$sellerId' }
-                          ]
-                        },
-                        { $eq: ['$id', { $toString: '$$sellerId' }] }
-                      ]
-                    }
-                  }
-                },
-                { $project: { name: 1 } }
-              ],
-              as: 'sellerInfo'
-            }
-          }
+          sellerLookupStage
         ],
         total: [{ $count: 'value' }]
       }
@@ -105,7 +121,7 @@ export async function listProducts(query: ProductListQuery): Promise<{
   const total = result?.total[0]?.value ?? 0;
 
   return {
-    items: (result?.items ?? []).map(toPublicProduct),
+    items: (result?.items ?? []).map((product) => toPublicProduct(product)),
     pagination: createPagination(total, query.page, query.limit)
   };
 }
@@ -117,4 +133,18 @@ export function parseProductListQuery(query: unknown): ProductListQuery {
   }
 
   return parsed.data;
+}
+
+export async function getApprovedProduct(id: string): Promise<unknown | null> {
+  const db = await getDb();
+  const product = await db.collection('products').aggregate<Document>([
+    ...buildProductQuery(
+      { sort: 'newest' },
+      mongoIdFilter('_id', id)
+    ),
+    sellerLookupStage,
+    { $limit: 1 }
+  ]).next();
+
+  return product ? toPublicProduct(product, true) : null;
 }
