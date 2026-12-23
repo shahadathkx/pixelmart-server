@@ -32,7 +32,9 @@ function serializeReview(review: Document, reviewerName: string | null): Documen
   };
 }
 
-async function reviewerNames(reviewerIds: string[]): Promise<Map<string, string | null>> {
+export async function loadReviewerNames(
+  reviewerIds: string[]
+): Promise<Map<string, string | null>> {
   const ids = [...new Set(reviewerIds)];
   if (ids.length === 0) {
     return new Map();
@@ -46,6 +48,23 @@ async function reviewerNames(reviewerIds: string[]): Promise<Map<string, string 
     { projection: { name: 1 } }
   ).toArray();
   return new Map(users.map((user) => [String(user._id), user.name ?? null]));
+}
+
+export async function loadReviewProducts(
+  productIds: string[]
+): Promise<Map<string, Document>> {
+  const ids = [...new Set(productIds)];
+  if (ids.length === 0) {
+    return new Map();
+  }
+  const productFilter: Document = {
+    $or: ids.map((id) => mongoIdFilter('_id', id))
+  };
+  const products = await (await getDb()).collection('products').find(
+    productFilter,
+    { projection: { name: 1, previews: 1, status: 1 } }
+  ).toArray();
+  return new Map(products.map((product) => [String(product._id), product]));
 }
 
 async function requireProductForReview(productId: string): Promise<Document> {
@@ -139,7 +158,7 @@ export async function createReview(
     throw new ApiError(500, 'Created review could not be loaded', 'REVIEW_CREATE_FAILED');
   }
   await recalculateProductRating(productId);
-  const names = await reviewerNames([buyerId]);
+  const names = await loadReviewerNames([buyerId]);
   return serializeReview(created, names.get(buyerId) ?? null);
 }
 
@@ -166,18 +185,25 @@ export async function updateReview(
     return null;
   }
   await recalculateProductRating(String(updated.productId));
-  const names = await reviewerNames([buyerId]);
+  const names = await loadReviewerNames([buyerId]);
   return serializeReview(updated, names.get(buyerId) ?? null);
 }
 
 export async function deleteReview(reviewId: string, buyerId: string): Promise<boolean> {
   const reviews = (await getDb()).collection('reviews');
-  const filter = { ...mongoIdFilter('_id', reviewId), buyerId };
-  const review = await reviews.findOne(filter, { projection: { productId: 1 } });
+  const ownerFilter = { ...mongoIdFilter('_id', reviewId), buyerId };
+  const review = await reviews.findOne(ownerFilter, { projection: { productId: 1, status: 1 } });
   if (!review) {
     return false;
   }
-  const result = await reviews.deleteOne(filter);
+  if (review.status === 'removed') {
+    throw new ApiError(409, 'This review has been removed by moderation', 'REVIEW_REMOVED');
+  }
+
+  const result = await reviews.deleteOne({
+    ...ownerFilter,
+    status: { $ne: 'removed' }
+  });
   if (result.deletedCount === 0) {
     return false;
   }
@@ -209,12 +235,51 @@ export async function listProductReviews(
       .toArray(),
     reviews.countDocuments(filter)
   ]);
-  const names = await reviewerNames(documents.map((review) => String(review.buyerId)));
+  const names = await loadReviewerNames(documents.map((review) => String(review.buyerId)));
 
   return {
     items: documents.map((review) =>
       serializeReview(review, names.get(String(review.buyerId)) ?? null)
     ),
+    pagination: createPagination(total, page, limit)
+  };
+}
+
+export async function listLatestReviews(
+  page: number,
+  limit: number
+): Promise<{ items: Document[]; pagination: Pagination }> {
+  const reviews = (await getDb()).collection('reviews');
+  const filter = { status: { $ne: 'removed' } };
+  const [documents, total] = await Promise.all([
+    reviews.find(filter)
+      .sort({ createdAt: -1, _id: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    reviews.countDocuments(filter)
+  ]);
+  const names = await loadReviewerNames(documents.map((review) => String(review.buyerId)));
+  const products = await loadReviewProducts(documents.map((review) => String(review.productId)));
+
+  return {
+    items: documents.map((review) => {
+      const product = products.get(String(review.productId));
+      return {
+        id: String(review._id),
+        rating: review.rating,
+        comment: review.comment,
+        reviewerName: names.get(String(review.buyerId)) ?? null,
+        product: product
+          ? {
+              id: String(product._id),
+              name: product.name,
+              previews: product.previews ?? []
+            }
+          : null,
+        createdAt: review.createdAt
+      };
+    }),
     pagination: createPagination(total, page, limit)
   };
 }

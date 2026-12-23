@@ -4,6 +4,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import {
   createReview,
   deleteReview,
+  listLatestReviews,
   listProductReviews,
   updateReview
 } from './service';
@@ -78,4 +79,13 @@ export const getProductReviews: RequestHandler = asyncHandler(async (req, res) =
     parsed.data.limit
   );
   res.json({ success: true, data, message: 'Reviews retrieved' });
+});
+
+export const getLatestReviews: RequestHandler = asyncHandler(async (req, res) => {
+  const parsed = reviewListQuerySchema.safeParse(req.query);
+  if (!parsed.success) {
+    throw new ApiError(400, 'Invalid review query', 'VALIDATION_ERROR');
+  }
+  const data = await listLatestReviews(parsed.data.page, parsed.data.limit);
+  res.json({ success: true, data, message: 'Latest reviews retrieved' });
 });

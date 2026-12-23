@@ -40,12 +40,15 @@ export async function listSellerReviews(
       .toArray(),
     reviews.countDocuments(filter)
   ]);
+  const pageProductIds = [...new Set(documents.map((review) => String(review.productId)))];
   const productInfoFilter: Document = {
-    $or: matchingProductIds.map((id) => mongoIdFilter('_id', id))
+    $or: pageProductIds.map((id) => mongoIdFilter('_id', id))
   };
-  const productInfo = await db.collection('products').find(productInfoFilter, {
-    projection: { name: 1 }
-  }).toArray();
+  const productInfo = pageProductIds.length > 0
+    ? await db.collection('products').find(productInfoFilter, {
+        projection: { name: 1 }
+      }).toArray()
+    : [];
   const productsById = new Map(
     productInfo.map((product) => [String(product._id), product])
   );
