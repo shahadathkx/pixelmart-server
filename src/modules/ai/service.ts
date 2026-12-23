@@ -96,6 +96,13 @@ async function requestRecommendations(
       signal: controller.signal
     });
     if (!response.ok) {
+      if (response.status === 429 || response.status >= 500) {
+        throw new ApiError(
+          503,
+          'AI recommendations are temporarily unavailable',
+          'AI_UNAVAILABLE'
+        );
+      }
       throw new ApiError(502, 'Recommendation provider could not complete the request', 'AI_PROVIDER_ERROR');
     }
 
