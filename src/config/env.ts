@@ -20,8 +20,8 @@ const envSchema = z.object({
     .string()
     .url()
     .refine((value) => !value.endsWith('/'), 'CLIENT_URL must not end with a slash'),
-  AUTH_JWKS_URL: optionalUrl,
-  AUTH_ISSUER: optionalNonEmptyString,
+  AUTH_JWKS_URL: z.string().url(),
+  AUTH_ISSUER: z.string().min(1),
   STRIPE_SECRET_KEY: optionalNonEmptyString,
   STRIPE_WEBHOOK_SECRET: optionalNonEmptyString,
   SUPABASE_URL: optionalUrl,
