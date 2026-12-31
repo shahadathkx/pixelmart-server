@@ -52,15 +52,15 @@ points at a shared or production Atlas database.
 ## Vercel deployment
 
 Vercel rewrites every path to `api/index.ts`, which default-exports the Express
-app. The server only calls `app.listen` for local development. MongoDB connects
-on demand through a cached promise; database failures return JSON 503 responses.
-The app does not depend on local file writes, background jobs, or process memory
-for persistent state. AI provider requests time out after four seconds, below
-the configured 60-second Vercel function limit.
+app using the `@vercel/node` builder. Keep the legacy `builds` configuration and
+do not combine it with Vercel's `functions` property. The server only calls
+`app.listen` for local development. MongoDB connects on demand through a cached
+promise; database failures return JSON 503 responses. The app does not depend
+on local file writes, background jobs, or process memory for persistent state.
+AI provider requests time out after four seconds.
 
-The Vercel function has a 60-second limit. The Stripe webhook endpoint is
-mounted before `express.json()` and uses `express.raw()` to preserve the
-signature-verification body. Configure Stripe to call
+The Stripe webhook endpoint is mounted before `express.json()` and uses
+`express.raw()` to preserve the signature-verification body. Configure Stripe to call
 `/api/webhooks/stripe` for Checkout completion, expiry, asynchronous payment,
 and payment-intent failure events.
 
