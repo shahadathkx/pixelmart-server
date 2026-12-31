@@ -1,6 +1,9 @@
 import type { RequestHandler } from 'express';
-import { ApiError } from '../utils/ApiError';
 
-export const notFound: RequestHandler = (_req, _res, next) => {
-  next(new ApiError(404, 'Route not found', 'NOT_FOUND'));
+export const notFound: RequestHandler = (_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: 'Route not found',
+    code: 'NOT_FOUND'
+  });
 };

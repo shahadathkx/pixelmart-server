@@ -44,11 +44,21 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, nex
     return;
   }
 
+  const status =
+    typeof error === 'object' && error !== null && 'statusCode' in error
+      ? error.statusCode
+      : typeof error === 'object' && error !== null && 'status' in error
+        ? error.status
+        : undefined;
+  const statusCode =
+    typeof status === 'number' && Number.isInteger(status) && status >= 400 && status <= 599
+      ? status
+      : 500;
   const name = error instanceof Error ? error.name : 'UnknownError';
   console.error('Unhandled API request error', name);
-  res.status(500).json({
+  res.status(statusCode).json({
     success: false,
-    message: 'Internal server error',
-    code: 'INTERNAL_SERVER_ERROR'
+    message: statusCode < 500 ? 'Request could not be processed' : 'Internal server error',
+    code: statusCode < 500 ? 'REQUEST_ERROR' : 'INTERNAL_SERVER_ERROR'
   });
 };

@@ -7,9 +7,11 @@ import {
   type RecommendationCandidate
 } from './candidates';
 
-const REQUEST_TIMEOUT_MS = 9_000;
+const REQUEST_TIMEOUT_MS = 4_000;
 const GEMINI_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+const PROVIDER_ERROR_MESSAGE =
+  'Recommendations could not be generated right now. Please try again shortly.';
 
 const geminiResponseSchema = z.object({
   candidates: z.array(z.object({
@@ -47,14 +49,14 @@ const recommendationJsonSchema = {
 function extractModelText(payload: unknown): string {
   const parsed = geminiResponseSchema.safeParse(payload);
   if (!parsed.success) {
-    throw new ApiError(502, 'Recommendation provider returned an invalid response', 'AI_INVALID_RESPONSE');
+    throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_INVALID_RESPONSE');
   }
   const text = parsed.data.candidates[0].content.parts
     .map((part) => part.text ?? '')
     .join('')
     .trim();
   if (!text) {
-    throw new ApiError(502, 'Recommendation provider returned an empty response', 'AI_INVALID_RESPONSE');
+    throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_INVALID_RESPONSE');
   }
   return text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
 }
@@ -96,21 +98,14 @@ async function requestRecommendations(
       signal: controller.signal
     });
     if (!response.ok) {
-      if (response.status === 429 || response.status >= 500) {
-        throw new ApiError(
-          503,
-          'AI recommendations are temporarily unavailable',
-          'AI_UNAVAILABLE'
-        );
-      }
-      throw new ApiError(502, 'Recommendation provider could not complete the request', 'AI_PROVIDER_ERROR');
+      throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_PROVIDER_ERROR');
     }
 
     let payload: unknown;
     try {
       payload = await response.json();
     } catch {
-      throw new ApiError(502, 'Recommendation provider returned an invalid response', 'AI_INVALID_RESPONSE');
+      throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_INVALID_RESPONSE');
     }
 
     let decoded: string;
@@ -120,28 +115,25 @@ async function requestRecommendations(
       if (error instanceof ApiError) {
         throw error;
       }
-      throw new ApiError(502, 'Recommendation provider returned an invalid response', 'AI_INVALID_RESPONSE');
+      throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_INVALID_RESPONSE');
     }
 
     let result: unknown;
     try {
       result = JSON.parse(decoded);
     } catch {
-      throw new ApiError(502, 'Recommendation provider returned invalid JSON', 'AI_INVALID_RESPONSE');
+      throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_INVALID_RESPONSE');
     }
     const parsed = recommendationResponseSchema.safeParse(result);
     if (!parsed.success) {
-      throw new ApiError(502, 'Recommendation provider returned invalid recommendations', 'AI_INVALID_RESPONSE');
+      throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_INVALID_RESPONSE');
     }
     return parsed.data;
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;
     }
-    if (controller.signal.aborted) {
-      throw new ApiError(503, 'Recommendations took too long to generate', 'AI_TIMEOUT');
-    }
-    throw new ApiError(503, 'AI recommendations are temporarily unavailable', 'AI_UNAVAILABLE');
+    throw new ApiError(502, PROVIDER_ERROR_MESSAGE, 'AI_PROVIDER_ERROR');
   } finally {
     clearTimeout(timeout);
   }
