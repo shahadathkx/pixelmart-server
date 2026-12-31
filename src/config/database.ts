@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { ErrorRequestHandler } from 'express';
 import { Db, MongoClient } from 'mongodb';
 import { env } from './env';
 
@@ -21,15 +21,20 @@ export async function getDb(): Promise<Db> {
   return client.db(env.DB_NAME);
 }
 
-export const databaseConnection: RequestHandler = async (_req, res, next) => {
-  try {
-    await getDb();
-    next();
-  } catch (error) {
-    console.error(
-      'MongoDB connection failed',
-      error instanceof Error ? error.name : 'UnknownError'
-    );
-    res.status(503).json({ success: false, code: 'DB_UNAVAILABLE' });
+export const databaseConnection: ErrorRequestHandler = (error: unknown, _req, res, next) => {
+  const isConnectionError = error instanceof Error && [
+    'MongoNetworkError',
+    'MongoNotConnectedError',
+    'MongoServerSelectionError'
+  ].includes(error.name);
+  if (!isConnectionError) {
+    next(error);
+    return;
   }
+
+  console.error(
+    'MongoDB connection failed',
+    error instanceof Error ? error.name : 'UnknownError'
+  );
+  res.status(503).json({ success: false, code: 'DB_UNAVAILABLE' });
 };

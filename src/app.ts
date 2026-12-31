@@ -70,7 +70,6 @@ app.get('/api/health', asyncHandler(async (_req, res) => {
   }
 }));
 
-app.use(databaseConnection);
 app.use('/api/webhooks', webhookRouter);
 app.use('/api', apiRateLimit);
 app.use(express.json());
@@ -90,6 +89,7 @@ app.use('/api/downloads', downloadsRouter);
 app.use('/api/me', meRouter);
 
 app.use(notFound);
+app.use(databaseConnection);
 app.use(errorHandler);
 
 export default app;
