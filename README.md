@@ -12,14 +12,16 @@ MongoDB is accessed with the native driver; request validation uses Zod.
 4. Run `npm run build` to type-check and compile, or `npm start` to run the
    compiled server.
 
-The server validates environment variables at startup. It uses exactly these
-server variable names:
+Environment variables are validated lazily on the first request. Missing or
+invalid settings return JSON with the variable names only and are logged by
+name; secret values are never logged. It uses exactly these server variable
+names:
 
 | Variable | Purpose |
 | --- | --- |
 | `PORT` | Local development port; defaults to `3000`. |
 | `MONGODB_URI`, `DB_NAME` | MongoDB connection and database. |
-| `CLIENT_URL` | Exact client origin allowed by CORS; do not include a trailing slash. |
+| `CLIENT_URL` | Comma-separated client origins allowed by CORS; whitespace and trailing slashes are normalized. |
 | `AUTH_JWKS_URL`, `AUTH_ISSUER` | Better Auth JWT verification. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Checkout sessions and webhook verification. |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `SUPABASE_BUCKET` | Private digital-product storage. |
@@ -49,10 +51,12 @@ points at a shared or production Atlas database.
 
 ## Vercel deployment
 
-Vercel routes requests to `api/index.ts`, which exports the Express app. The
-server only calls `app.listen` for local development. MongoDB connections are
-cached between warm invocations; the app does not depend on local file writes,
-background jobs, or process memory for persistent state.
+Vercel rewrites every path to `api/index.ts`, which default-exports the Express
+app. The server only calls `app.listen` for local development. MongoDB connects
+on demand through a cached promise; database failures return JSON 503 responses.
+The app does not depend on local file writes, background jobs, or process memory
+for persistent state. AI provider requests time out after four seconds, below
+the configured 60-second Vercel function limit.
 
 The Vercel function has a 60-second limit. The Stripe webhook endpoint is
 mounted before `express.json()` and uses `express.raw()` to preserve the
@@ -89,5 +93,16 @@ signed URLs.
 
 The configured API deployment is
 [`https://pixelmart-server-opal.vercel.app`](https://pixelmart-server-opal.vercel.app).
-Useful checks after deployment include `/api/health`, `/api/products`, and the
-authenticated routes listed above.
+After deployment, verify CORS and authentication from PowerShell or a shell:
+
+```sh
+curl -i -H "Origin: https://pixelmart-client-ten.vercel.app" https://pixelmart-server-opal.vercel.app/api/health
+curl -i -H "Origin: https://pixelmart-client-ten.vercel.app" "https://pixelmart-server-opal.vercel.app/api/products?page=1&limit=6"
+curl -i -X OPTIONS -H "Origin: https://pixelmart-client-ten.vercel.app" -H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization,content-type" https://pixelmart-server-opal.vercel.app/api/wishlist
+curl -i -H "Origin: https://pixelmart-client-ten.vercel.app" https://pixelmart-server-opal.vercel.app/api/wishlist
+```
+
+The preflight should return `204` with the requested CORS headers. Wishlist
+without a Bearer token should return JSON `401`. If the products response is
+empty, run `npm run indexes` and then `npm run seed` against the intended
+`MONGODB_URI` and `DB_NAME`; verify those settings before seeding shared data.
