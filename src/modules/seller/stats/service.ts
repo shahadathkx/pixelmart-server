@@ -26,15 +26,13 @@ interface SellerStatsOrderFacet {
 }
 
 export async function getSellerStats(sellerId: string): Promise<{
-  productCounts: Record<string, number>;
+  counts: Record<string, number>;
   totalSales: number;
-  estimatedEarnings: number;
-  averageRating: number;
-  last12Months: Array<{
+  earnings: number;
+  avgRating: number;
+  monthly: Array<{
     month: string;
     sales: number;
-    gross: number;
-    commission: number;
     earnings: number;
   }>;
   topProducts: SellerStatsOrderFacet['topProducts'];
@@ -165,24 +163,22 @@ export async function getSellerStats(sellerId: string): Promise<{
     statusCounts[status._id] = status.count;
   }
   const monthlyRows = new Map((salesFacet?.months ?? []).map((row) => [row.month, row]));
-  const last12Months = window.months.map((month) => {
+  const monthly = window.months.map((month) => {
     const row = monthlyRows.get(month);
     return {
       month,
       sales: row?.sales ?? 0,
-      gross: row?.gross ?? 0,
-      commission: row?.commission ?? 0,
       earnings: row?.net ?? 0
     };
   });
   const totals = salesFacet?.totals[0];
 
   return {
-    productCounts: statusCounts,
+    counts: statusCounts,
     totalSales: totals?.totalSales ?? 0,
-    estimatedEarnings: totals?.net ?? 0,
-    averageRating: productFacet?.rating[0]?.averageRating ?? 0,
-    last12Months,
+    earnings: totals?.net ?? 0,
+    avgRating: productFacet?.rating[0]?.averageRating ?? 0,
+    monthly,
     topProducts: salesFacet?.topProducts ?? []
   };
 }

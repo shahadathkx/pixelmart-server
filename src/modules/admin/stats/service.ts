@@ -20,12 +20,15 @@ interface AdminStatsOrders {
 }
 
 export async function getAdminStats(): Promise<{
-  users: { total: number; sellers: number; buyers: number };
-  products: { total: number; pendingApprovals: number };
-  totalOrders: number;
-  verifiedGrossRevenue: number;
+  totalUsers: number;
+  sellers: number;
+  buyers: number;
+  products: number;
+  pendingApprovals: number;
+  orders: number;
+  grossRevenue: number;
   monthlyRevenue: Array<{ month: string; revenue: number }>;
-  registrationsPerMonth: Array<{ month: string; registrations: number }>;
+  registrations: Array<{ month: string; registrations: number }>;
   categoryDistribution: Document[];
 }> {
   const db = await getDb();
@@ -143,6 +146,8 @@ export async function getAdminStats(): Promise<{
 
   const users = userFacet?.totals[0];
   const orders = orderFacet?.totals[0];
+  const pendingSellerApplications = await db.collection('sellerApplications')
+    .countDocuments({ status: 'pending' });
   const registrationRows = new Map(
     (userFacet?.registrations ?? []).map((row) => [row.month, row.registrations])
   );
@@ -151,22 +156,19 @@ export async function getAdminStats(): Promise<{
   );
 
   return {
-    users: {
-      total: users?.totalUsers ?? 0,
-      sellers: users?.sellers ?? 0,
-      buyers: users?.buyers ?? 0
-    },
-    products: {
-      total: productTotals?.total ?? 0,
-      pendingApprovals: productTotals?.pendingApprovals ?? 0
-    },
-    totalOrders: orders?.totalOrders ?? 0,
-    verifiedGrossRevenue: orders?.verifiedGrossRevenue ?? 0,
+    totalUsers: users?.totalUsers ?? 0,
+    sellers: users?.sellers ?? 0,
+    buyers: users?.buyers ?? 0,
+    products: productTotals?.total ?? 0,
+    pendingApprovals:
+      (productTotals?.pendingApprovals ?? 0) + pendingSellerApplications,
+    orders: orders?.totalOrders ?? 0,
+    grossRevenue: orders?.verifiedGrossRevenue ?? 0,
     monthlyRevenue: window.months.map((month) => ({
       month,
       revenue: revenueRows.get(month) ?? 0
     })),
-    registrationsPerMonth: window.months.map((month) => ({
+    registrations: window.months.map((month) => ({
       month,
       registrations: registrationRows.get(month) ?? 0
     })),

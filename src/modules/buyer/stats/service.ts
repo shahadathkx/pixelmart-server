@@ -4,9 +4,9 @@ import { getDb } from '../../../config/database';
 export async function getBuyerStats(buyerId: string): Promise<{
   totalPurchases: number;
   totalSpent: number;
-  downloadableCount: number;
+  downloadable: number;
   reviewCount: number;
-  recentPurchases: Document[];
+  recent: Document[];
 }> {
   const db = await getDb();
   const [purchaseStats] = await db.collection('orders').aggregate<{
@@ -72,8 +72,8 @@ export async function getBuyerStats(buyerId: string): Promise<{
   return {
     totalPurchases: summary?.totalPurchases ?? 0,
     totalSpent: summary?.totalSpent ?? 0,
-    downloadableCount: summary?.downloadableCount ?? 0,
+    downloadable: summary?.downloadableCount ?? 0,
     reviewCount: reviewStats?.reviewCount ?? 0,
-    recentPurchases: purchaseStats?.recentPurchases ?? []
+    recent: purchaseStats?.recentPurchases ?? []
   };
 }
