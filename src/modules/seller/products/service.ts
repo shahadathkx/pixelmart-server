@@ -4,6 +4,7 @@ import { getDb } from '../../../config/database';
 import { ApiError } from '../../../utils/ApiError';
 import { mongoIdFilter } from '../../../utils/mongoIdFilter';
 import { createPagination, type Pagination } from '../../../utils/pagination';
+import { stripFileKeys } from '../../../utils/stripFileKeys';
 import {
   getAllowedExtension,
   getSellerStoragePrefix
@@ -45,19 +46,35 @@ function validateSellerFileKey(fileKey: string, sellerId: string): void {
   getAllowedExtension(fileName);
 }
 
-function serializeSellerProduct(document: Document): Document {
-  return { ...document, id: String(document._id) };
+function fileKeyFromUploadId(uploadId: string, sellerId: string): string {
+  const fileKey = `${getSellerStoragePrefix(sellerId)}products/${uploadId}`;
+  validateSellerFileKey(fileKey, sellerId);
+  return fileKey;
+}
+
+function serializeSellerProduct(document: Document): unknown {
+  return stripFileKeys({ ...document, id: String(document._id) });
 }
 
 export async function createSellerProduct(
   sellerId: string,
   input: CreateSellerProduct
-): Promise<Document> {
-  validateSellerFileKey(input.fileKey, sellerId);
+): Promise<unknown> {
+  const fileKey = input.uploadId
+    ? fileKeyFromUploadId(input.uploadId, sellerId)
+    : input.fileKey;
+  if (!fileKey) {
+    throw new ApiError(400, 'A valid upload is required', 'INVALID_FILE_KEY');
+  }
+  validateSellerFileKey(fileKey, sellerId);
+  const productFields = { ...input };
+  delete productFields.uploadId;
+  delete productFields.fileKey;
   const db = await getDb();
   const now = new Date();
   const result = await db.collection('products').insertOne({
-    ...input,
+    ...productFields,
+    fileKey,
     sellerId,
     totalSales: 0,
     status: 'pending',
@@ -77,7 +94,7 @@ export async function listSellerProducts(
   sellerId: string,
   page: number,
   limit: number
-): Promise<{ items: Document[]; pagination: Pagination }> {
+): Promise<{ items: unknown[]; pagination: Pagination }> {
   const db = await getDb();
   const filter = ownerFilter(sellerId);
   const products = db.collection('products');
@@ -99,7 +116,7 @@ export async function listSellerProducts(
 export async function getSellerProduct(
   productId: string,
   sellerId: string
-): Promise<Document | null> {
+): Promise<unknown | null> {
   const db = await getDb();
   const product = await db.collection('products').findOne(productFilter(productId, sellerId));
   return product ? serializeSellerProduct(product) : null;
@@ -109,11 +126,20 @@ export async function updateSellerProduct(
   productId: string,
   sellerId: string,
   input: UpdateSellerProduct
-): Promise<Document | null> {
-  if (input.fileKey !== undefined) {
-    validateSellerFileKey(input.fileKey, sellerId);
+): Promise<unknown | null> {
+  const fileKey = input.uploadId
+    ? fileKeyFromUploadId(input.uploadId, sellerId)
+    : input.fileKey;
+  if (fileKey !== undefined) {
+    validateSellerFileKey(fileKey, sellerId);
   }
 
+  const changes: Document = { ...input };
+  delete changes.uploadId;
+  delete changes.fileKey;
+  if (fileKey !== undefined) {
+    changes.fileKey = fileKey;
+  }
   const db = await getDb();
   const products = db.collection('products');
   const filter = productFilter(productId, sellerId);
@@ -122,10 +148,10 @@ export async function updateSellerProduct(
     return null;
   }
 
-  const nextPrice = input.price ?? current.price;
-  const nextDiscountPrice = input.discountPrice === undefined
+  const nextPrice = changes.price ?? current.price;
+  const nextDiscountPrice = changes.discountPrice === undefined
     ? current.discountPrice
-    : input.discountPrice;
+    : changes.discountPrice;
   if (
     nextDiscountPrice !== null &&
     nextDiscountPrice !== undefined &&
@@ -134,7 +160,7 @@ export async function updateSellerProduct(
     throw new ApiError(400, 'Discount price cannot exceed price', 'INVALID_DISCOUNT_PRICE');
   }
 
-  const changedFields = Object.entries(input)
+  const changedFields = Object.entries(changes)
     .filter(([field, value]) => !isDeepStrictEqual(current[field], value))
     .map(([field]) => field);
   if (changedFields.length === 0) {
@@ -143,7 +169,7 @@ export async function updateSellerProduct(
 
   const now = new Date();
   const update: Document = {
-    $set: { ...input, updatedAt: now }
+    $set: { ...changes, updatedAt: now }
   };
   const fieldsRequiringApproval = changedFields.filter((field) => reapprovalFields.has(field));
   if (fieldsRequiringApproval.length > 0) {
@@ -169,7 +195,7 @@ export async function updateSellerProduct(
 export async function archiveSellerProduct(
   productId: string,
   sellerId: string
-): Promise<Document | null> {
+): Promise<unknown | null> {
   const db = await getDb();
   const filter = productFilter(productId, sellerId);
   const now = new Date();

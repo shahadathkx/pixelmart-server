@@ -111,7 +111,7 @@ seller.
 | `GET /api/seller/products/:id` | Gets an owned product. |
 | `PATCH /api/seller/products/:id` | Updates an owned product. |
 | `DELETE /api/seller/products/:id` | Archives an owned product. |
-| `POST /api/seller/upload-url` | Creates an upload URL for the seller's storage prefix. |
+| `POST /api/seller/upload-url` | Creates an upload URL and opaque `uploadId` for the seller's storage prefix. |
 | `GET /api/seller/sales` | Paginated paid sales for the seller. |
 | `GET /api/seller/earnings` | Seller earnings and 12-month history. |
 | `GET /api/seller/reviews` | Reviews for the seller's products. |
@@ -148,6 +148,11 @@ status; `monthly` is zero-filled for the latest 12 calendar months.
 `monthly` contains exactly 12 rows, including zero-sales months. `totalSales`
 and monthly sales count paid order line items. `earnings` and monthly earnings
 are seller net amounts after commission.
+
+Use the returned `signedUrl` to upload the file, then send the corresponding
+`uploadId` when creating or updating a product. Product responses omit storage
+keys and credentials. Existing clients may still submit a seller-owned
+`fileKey` for backward compatibility, but the API never returns it.
 
 ## Admin routes
 

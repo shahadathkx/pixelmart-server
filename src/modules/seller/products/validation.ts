@@ -12,11 +12,19 @@ const productFields = {
   previews: z.array(z.string().url()).max(20).optional()
 };
 
+const uploadIdField = z.string().regex(
+  /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}\.[a-z0-9]+$/i
+);
+
 export const createSellerProductSchema = z.object({
   ...productFields,
+  fileKey: productFields.fileKey.optional(),
+  uploadId: uploadIdField.optional(),
   tags: productFields.tags.default([])
 }).strip().refine(
-  ({ discountPrice, price }) => discountPrice === undefined || discountPrice <= price
+  ({ discountPrice, price, fileKey, uploadId }) =>
+    (discountPrice === undefined || discountPrice <= price) &&
+    Boolean(fileKey) !== Boolean(uploadId)
 );
 
 export const updateSellerProductSchema = z.object({
@@ -28,9 +36,12 @@ export const updateSellerProductSchema = z.object({
   price: productFields.price.optional(),
   discountPrice: z.coerce.number().finite().min(0).nullable().optional(),
   fileKey: productFields.fileKey.optional(),
+  uploadId: uploadIdField.optional(),
   previews: productFields.previews
 }).strip().refine(
-  (value) => Object.keys(value).length > 0
+  (value) =>
+    Object.keys(value).length > 0 &&
+    !(value.fileKey && value.uploadId)
 );
 
 export const sellerProductListQuerySchema = z.object({

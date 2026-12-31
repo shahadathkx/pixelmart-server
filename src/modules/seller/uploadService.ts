@@ -12,7 +12,7 @@ import type { UploadUrlRequest } from './uploadValidation';
 export async function createSellerUploadUrl(
   sellerId: string,
   input: UploadUrlRequest
-): Promise<{ path: string; fileKey: string; signedUrl: string; token: string }> {
+): Promise<{ uploadId: string; signedUrl: string }> {
   if (input.fileSize > MAX_UPLOAD_SIZE_BYTES) {
     throw new ApiError(413, 'File exceeds the 10 MB upload limit', 'FILE_TOO_LARGE');
   }
@@ -41,7 +41,8 @@ export async function createSellerUploadUrl(
     throw new ApiError(413, 'File exceeds the Supabase bucket upload limit', 'FILE_TOO_LARGE');
   }
 
-  const path = `${getSellerStoragePrefix(sellerId)}products/${randomUUID()}.${extension}`;
+  const uploadId = `${randomUUID()}.${extension}`;
+  const path = `${getSellerStoragePrefix(sellerId)}products/${uploadId}`;
   const { data, error } = await client.storage
     .from(env.SUPABASE_BUCKET)
     .createSignedUploadUrl(path, { upsert: false });
@@ -51,5 +52,5 @@ export async function createSellerUploadUrl(
     throw new ApiError(502, 'Upload URL could not be created', 'UPLOAD_URL_ERROR');
   }
 
-  return { path: data.path, fileKey: data.path, signedUrl: data.signedUrl, token: data.token };
+  return { uploadId, signedUrl: data.signedUrl };
 }

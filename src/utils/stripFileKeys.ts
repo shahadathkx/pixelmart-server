@@ -13,7 +13,14 @@ export function stripFileKeys(value: unknown): unknown {
 
   return Object.fromEntries(
     Object.entries(value)
-      .filter(([key]) => key !== 'fileKey')
+      .filter(([key]) => {
+        const normalizedKey = key.toLowerCase().replace(/[-_]/g, '');
+        return !(
+          normalizedKey === 'filekey' ||
+          normalizedKey === 'token' ||
+          /password|secret|apikey|servicekey|accesstoken|refreshtoken/.test(normalizedKey)
+        );
+      })
       .map(([key, child]) => [key, stripFileKeys(child)])
   );
 }

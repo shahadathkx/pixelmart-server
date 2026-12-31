@@ -13,7 +13,7 @@ async function createIndexes(): Promise<void> {
     throw new Error(`Missing environment variables: ${missing.join(', ')}`);
   }
 
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 30000 });
   try {
     await createDatabaseIndexes(client.db(databaseName));
     console.info('MongoDB indexes created successfully');

@@ -36,22 +36,6 @@ app.get('/', (_req, res) => {
   res.type('html').send(homePage);
 });
 
-app.use(validateEnvironment);
-
-app.get('/api/health', asyncHandler(async (_req, res) => {
-  try {
-    const db = await getDb();
-    await db.command({ ping: 1 });
-    res.json({ success: true, db: 'connected' });
-  } catch (error) {
-    console.error(
-      'Database health check failed',
-      error instanceof Error ? error.name : 'UnknownError'
-    );
-    res.status(503).json({ success: false, code: 'DB_UNAVAILABLE' });
-  }
-}));
-
 app.use([
   '/api/cart',
   '/api/wishlist',
@@ -69,6 +53,23 @@ app.patch('/api/categories/:id/toggle', requireBearerToken);
 app.post('/api/reviews', requireBearerToken);
 app.patch('/api/reviews/:id', requireBearerToken);
 app.delete('/api/reviews/:id', requireBearerToken);
+
+app.use(validateEnvironment);
+
+app.get('/api/health', asyncHandler(async (_req, res) => {
+  try {
+    const db = await getDb();
+    await db.command({ ping: 1 });
+    res.json({ success: true, db: 'connected' });
+  } catch (error) {
+    console.error(
+      'Database health check failed',
+      error instanceof Error ? error.name : 'UnknownError'
+    );
+    res.status(503).json({ success: false, code: 'DB_UNAVAILABLE' });
+  }
+}));
+
 app.use(databaseConnection);
 app.use('/api/webhooks', webhookRouter);
 app.use('/api', apiRateLimit);

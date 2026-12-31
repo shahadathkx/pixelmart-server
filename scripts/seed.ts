@@ -62,6 +62,26 @@ interface SeedOrder extends Document {
 
 class SeedConfigurationError extends Error {}
 
+function safeErrorDetail(error: unknown): string {
+  const detailSource = error instanceof Error
+    ? error.stack ?? `${error.name}: ${error.message}`
+    : typeof error === 'object' &&
+        error !== null &&
+        'message' in error &&
+        typeof error.message === 'string'
+      ? `${'name' in error && typeof error.name === 'string' ? error.name : 'Error'}: ${error.message}`
+      : 'UnknownError';
+  let detail = detailSource;
+  const configuredSecrets = Object.entries(process.env)
+    .filter(([name, value]) => value && /uri|key|secret|token|password/i.test(name))
+    .map(([, value]) => value)
+    .filter((value): value is string => Boolean(value));
+  for (const secret of configuredSecrets) {
+    detail = detail.split(secret).join('[redacted]');
+  }
+  return detail.replace(/mongodb(?:\+srv)?:\/\/[^@\s]+@/gi, 'mongodb://[redacted]@').slice(0, 500);
+}
+
 const categories = [
   { slug: 'ui-kits', name: 'UI Kits', description: 'Reusable interface systems and component libraries.' },
   { slug: 'website-templates', name: 'Website Templates', description: 'Flexible layouts for polished websites.' },
@@ -105,7 +125,6 @@ const creatorDefinitions = [
 ];
 
 const buyerDefinitions = [
-  { email: 'buyer@pixelmart.com', name: 'Jordan Lee', avatar: 11 },
   { email: 'buyer1@pixelmart.demo', name: 'Avery Morgan', avatar: 22 },
   { email: 'buyer2@pixelmart.demo', name: 'Riley Chen', avatar: 24 },
   { email: 'buyer3@pixelmart.demo', name: 'Samira Patel', avatar: 44 },
@@ -323,6 +342,7 @@ async function ensureSampleAsset(): Promise<'uploaded' | 'exists' | 'skipped'> {
       search: 'sample-pack.zip'
     });
     if (error) {
+      console.error('Supabase sample file lookup failed', safeErrorDetail(error));
       throw new Error('Supabase sample file lookup failed');
     }
     return data.some((file) => file.name === 'sample-pack.zip');
@@ -338,6 +358,7 @@ async function ensureSampleAsset(): Promise<'uploaded' | 'exists' | 'skipped'> {
     upsert: false
   });
   if (error) {
+    console.error('Supabase sample file upload failed', safeErrorDetail(error));
     if (await listSample()) {
       console.info(`Supabase sample file already exists at ${sampleFilePath}`);
       return 'exists';
@@ -509,7 +530,7 @@ async function upsertOrders(
     { status: 'pending', orderStatus: 'pending', buyer: buyers[1], product: products[30] },
     { status: 'pending', orderStatus: 'pending', buyer: buyers[2], product: products[31] },
     { status: 'failed', orderStatus: 'failed', buyer: buyers[3], product: products[0] },
-    { status: 'failed', orderStatus: 'failed', buyer: buyers[4], product: products[1] }
+    { status: 'failed', orderStatus: 'failed', buyer: buyers[0], product: products[1] }
   ];
   const orderDefinitions = [
     ...paidDefinitions,
@@ -662,10 +683,11 @@ async function seedDemoData(): Promise<void> {
     throw new SeedConfigurationError(`Missing environment variables: ${missing.join(', ')}`);
   }
 
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 5000 });
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 30000 });
   try {
     await client.connect();
     const db = client.db(databaseName);
+    const sampleAsset = await ensureSampleAsset();
     await upsertCategories(db);
 
     const mainCreator = await ensureUser(
@@ -694,6 +716,18 @@ async function seedDemoData(): Promise<void> {
     }
 
     const buyers: SeedUser[] = [];
+    const primaryBuyer = await db.collection('user').findOne({
+      email: 'buyer@pixelmart.com',
+      role: 'buyer'
+    }, { projection: { _id: 1, email: 1, name: 1 } });
+    if (primaryBuyer) {
+      buyers.push({
+        id: String(primaryBuyer._id),
+        email: String(primaryBuyer.email),
+        name: typeof primaryBuyer.name === 'string' ? primaryBuyer.name : 'PixelMart Buyer'
+      });
+    }
+
     for (const [index, definition] of buyerDefinitions.entries()) {
       buyers.push(await ensureUser(
         db,
@@ -710,7 +744,6 @@ async function seedDemoData(): Promise<void> {
     const paidOrders = await upsertOrders(db, products, buyers);
     await upsertReviews(db, paidOrders);
     await recomputeProductMetrics(db);
-    const sampleAsset = await ensureSampleAsset();
     await createIndexes(db);
 
     const productSlugs = [...approvedProducts, ...statusProducts].map((product) => product.slug);
@@ -785,7 +818,7 @@ seedDemoData().catch((error: unknown) => {
   if (error instanceof SeedConfigurationError) {
     console.error('PixelMart seed configuration error', error.message);
   } else {
-    console.error('PixelMart demo seed failed', error instanceof Error ? error.name : 'UnknownError');
+    console.error('PixelMart demo seed failed', safeErrorDetail(error));
   }
   process.exitCode = 1;
 });
