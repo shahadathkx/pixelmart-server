@@ -1,3 +1,4 @@
+import type { RequestHandler } from 'express';
 import { Db, MongoClient } from 'mongodb';
 import { env } from './env';
 
@@ -5,7 +6,7 @@ let clientPromise: Promise<MongoClient> | undefined;
 
 export function getMongoClient(): Promise<MongoClient> {
   if (!clientPromise) {
-    const client = new MongoClient(env.MONGODB_URI);
+    const client = new MongoClient(env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
     clientPromise = client.connect().catch((error: unknown) => {
       clientPromise = undefined;
       throw error;
@@ -19,3 +20,16 @@ export async function getDb(): Promise<Db> {
   const client = await getMongoClient();
   return client.db(env.DB_NAME);
 }
+
+export const databaseConnection: RequestHandler = async (_req, res, next) => {
+  try {
+    await getDb();
+    next();
+  } catch (error) {
+    console.error(
+      'MongoDB connection failed',
+      error instanceof Error ? error.name : 'UnknownError'
+    );
+    res.status(503).json({ success: false, code: 'DB_UNAVAILABLE' });
+  }
+};

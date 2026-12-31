@@ -7,14 +7,32 @@ import { mongoIdFilter } from '../../utils/mongoIdFilter';
 import type { RequestHandler } from 'express';
 
 const josePromise = import('jose');
-const remoteJwksPromise = josePromise.then(({ createRemoteJWKSet }) =>
-  createRemoteJWKSet(new URL(env.AUTH_JWKS_URL)));
+type JoseModule = Awaited<typeof josePromise>;
+type RemoteJWKSet = ReturnType<JoseModule['createRemoteJWKSet']>;
+let remoteJwksPromise: Promise<RemoteJWKSet> | undefined;
+
+function getRemoteJwks() {
+  if (!remoteJwksPromise) {
+    remoteJwksPromise = josePromise.then(({ createRemoteJWKSet }) =>
+      createRemoteJWKSet(new URL(env.AUTH_JWKS_URL)));
+  }
+  return remoteJwksPromise;
+}
 
 const databaseUserSchema = z.object({
   email: z.string().min(1),
   role: z.enum(['admin', 'seller', 'buyer']),
   status: z.string().min(1)
 });
+
+export const requireBearerToken: RequestHandler = (req, _res, next) => {
+  const authorization = req.get('authorization');
+  if (!authorization || !/^Bearer(?:\s|$)/i.test(authorization)) {
+    next(new ApiError(401, 'Bearer token is required', 'TOKEN_MISSING'));
+    return;
+  }
+  next();
+};
 
 export const verifyToken: RequestHandler = asyncHandler(async (req, _res, next) => {
   const authorization = req.get('authorization');
@@ -29,7 +47,7 @@ export const verifyToken: RequestHandler = asyncHandler(async (req, _res, next) 
 
   let subject: string;
   try {
-    const [{ jwtVerify }, remoteJwks] = await Promise.all([josePromise, remoteJwksPromise]);
+    const [{ jwtVerify }, remoteJwks] = await Promise.all([josePromise, getRemoteJwks()]);
     const { payload } = await jwtVerify(token, remoteJwks, {
       issuer: env.AUTH_ISSUER
     });

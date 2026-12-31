@@ -1,8 +1,8 @@
 import app from './app';
-import { env } from './config/env';
 
 if (process.env.VERCEL === undefined) {
-  app.listen(env.PORT, () => {
-    console.log(`PixelMart API listening on port ${env.PORT}`);
+  const port = Number(process.env.PORT || 3000);
+  app.listen(port, () => {
+    console.log(`PixelMart API listening on port ${port}`);
   });
 }
