@@ -23,18 +23,20 @@ import sellersRouter from './modules/sellers/routes';
 import { createShoppingListRouter } from './modules/shoppingLists/routes';
 import webhookRouter from './modules/webhooks/routes';
 import { asyncHandler } from './utils/asyncHandler';
+import { homePage } from './views/homePage';
 
 const app = express();
 
 app.use(corsMiddleware);
-app.use(validateEnvironment);
 app.set('trust proxy', 1);
 app.use(helmet());
 app.use(requestLogger);
 
 app.get('/', (_req, res) => {
-  res.json({ success: true, message: 'PixelMart API is running' });
+  res.type('html').send(homePage);
 });
+
+app.use(validateEnvironment);
 
 app.get('/api/health', asyncHandler(async (_req, res) => {
   try {
